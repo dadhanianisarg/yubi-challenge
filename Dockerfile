@@ -23,6 +23,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=test /app/.tests-passed ./tests-passed
+RUN mkdir -p /app/data && chown -R node:node /app/data
 EXPOSE 3000
 USER node
 CMD ["node", "dist/server.js"]

@@ -17,6 +17,12 @@ export function evaluateCall(input: Call, configuredRules: readonly Rule[] = rul
       findings.push({ rule_id: rule.id, severity: policy.severities[rule.id] as Finding['severity'], turn_index: null, evidence: '', message: `Rule ${rule.id} could not be evaluated; manual review is required.` });
     }
   }
+  const normalizeRisk = (text: string): string => text.toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+  const hasRiskTerm = policy.safetyNetRiskTerms.some((term) => input.turns.some((turn) => (` ${normalizeRisk(turn.text)} `).includes(` ${normalizeRisk(term)} `)));
+  if (hasRiskTerm && !hasViolation && !hasUnclear) {
+    hasUnclear = true;
+    findings.push({ rule_id: 'R3', severity: 'high', turn_index: null, evidence: '', message: 'A configured risk term was detected without a matching rule finding; review is required.' });
+  }
   const status = hasViolation ? 'VIOLATION' : hasUnclear ? 'NEEDS_REVIEW' : 'PASS';
   return VerdictSchema.parse({ call_id: input.call_id, policy_version: policy.version, status, findings });
 }

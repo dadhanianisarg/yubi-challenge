@@ -36,6 +36,9 @@ describe('shared identifier detector regressions', () => {
     expect(ruleR5.evaluate(input('safe-call_3', 'agent', text)).outcome).toBe('clear');
     expect(redactText(text)).toBe(text);
   });
+  it('redacts email addresses before storage or external judgement', () => {
+    expect(redactText('Please contact Borrower.Name+loan@example.co.in today.')).toBe('Please contact [REDACTED_EMAIL] today.');
+  });
 });
 
 describe('safe identifiers and audit anchors', () => {

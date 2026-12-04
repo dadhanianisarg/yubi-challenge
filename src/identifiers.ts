@@ -98,5 +98,5 @@ export function redactIdentifiers(text: string): string {
   const matches = detectIdentifiers(text);
   let output = text;
   for (const match of matches.sort((a, b) => b.start - a.start)) output = `${output.slice(0, match.start)}[REDACTED_${match.kind.toUpperCase()}]${output.slice(match.end)}`;
-  return output;
+  return output.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED_EMAIL]');
 }

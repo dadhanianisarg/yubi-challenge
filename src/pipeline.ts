@@ -13,6 +13,7 @@ export type ClaimedJob = { id: string; token: string; call: Call; r5: RuleResult
 export type IngestResult = { jobId: string; duplicate: boolean; status: JobStatus };
 type AuditRow = { sequence: number; payload_json: string; previous_hash: string; record_hash: string };
 export type AuditCheckpoint = { count: number; hash: string };
+export type JudgeAuditMetadata = { type: 'offline' | 'gemini'; model: string; promptVersion: string };
 
 const canonical = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -106,12 +107,12 @@ export class CallPipeline {
     } catch (error) { try { this.db.exec('ROLLBACK'); } catch { /* Transaction already ended. */ } throw error; }
   }
 
-  complete(claim: ClaimedJob, verdict: Verdict, now = this.clock(), beforeCommit?: () => void): void {
+  complete(claim: ClaimedJob, verdict: Verdict, now = this.clock(), beforeCommit?: () => void, judge: JudgeAuditMetadata = { type: 'offline', model: 'offline', promptVersion: 'voiceguard-judge-v1' }): void {
     this.transaction(() => {
       const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(claim.id) as JobRow | undefined;
       if (!row || row.status !== 'PROCESSING' || row.lease_token !== claim.token || row.lease_until === null || row.lease_until <= now) throw new Error('Lease is no longer owned by this worker');
       const safeVerdict = VerdictSchema.parse(verdict);
-      this.appendAudit(claim.id, safeVerdict);
+      this.appendAudit(claim.id, safeVerdict, judge);
       this.db.prepare(`UPDATE jobs SET status = 'COMPLETED', verdict_json = ?, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ?`).run(canonical(safeVerdict), now, claim.id);
       beforeCommit?.();
     });
@@ -176,11 +177,12 @@ export class CallPipeline {
   }
 
   close(): void { this.db.close(); }
+  currentTime(): number { return this.clock(); }
 
-  private appendAudit(jobId: string, verdict: Verdict): void {
+  private appendAudit(jobId: string, verdict: Verdict, judge: JudgeAuditMetadata = { type: 'offline', model: 'offline', promptVersion: 'voiceguard-judge-v1' }): void {
     const previous = this.db.prepare('SELECT record_hash FROM audit_log ORDER BY sequence DESC LIMIT 1').get() as { record_hash: string } | undefined;
     const previousHash = previous?.record_hash ?? 'GENESIS';
-    const payloadJson = canonical({ job_id: jobId, timestamp: this.clock(), verdict });
+    const payloadJson = canonical({ job_id: jobId, timestamp: this.clock(), verdict, judge });
     const hash = sha256(`${previousHash}\n${payloadJson}`);
     this.db.prepare('INSERT INTO audit_log (job_id, payload_json, previous_hash, record_hash) VALUES (?, ?, ?, ?)').run(jobId, payloadJson, previousHash, hash);
     this.db.prepare('UPDATE audit_checkpoint SET record_count = record_count + 1, latest_hash = ? WHERE id = 1').run(hash);

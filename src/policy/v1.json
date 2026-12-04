@@ -3,6 +3,8 @@
   "timezone": "Asia/Kolkata",
   "contactHours": { "start": "08:00:00", "end": "19:00:00" },
   "earlyTurnLimit": 3,
+  "safetyNetRiskTerms": ["jail", "police", "court", "pay or else", "thana", "police ghar", "jail bhej", "paise nahi diye"],
+  "judge": { "passSampleRate": 0.02, "allowPassResolution": false, "timeoutMs": 8000, "retries": 2, "backoffMs": 150 },
   "severities": {
     "R1": "high", "R2": "medium", "R3": "high", "R4": "high",
     "R5": "critical", "R6": "high", "R7": "high", "R8": "high"

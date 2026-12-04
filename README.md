@@ -4,7 +4,7 @@ VoiceGuard evaluates transcript calls against a versioned policy using the R1–
 
 The rules use phrase and pattern matching with conservative review results where evidence is ambiguous. Identifier checks validate PAN format, Aadhaar Verhoeff checksums, and card Luhn checksums; matched evidence is masked. These heuristics do not understand every language or conversational context, so they are not a substitute for human review.
 
-The Step 3 pipeline is available as a TypeScript module. It validates ingested calls, checks R5 in memory before redaction, stores only redacted turns and the sanitized R5 result in a SQLite file, and supports idempotent jobs, leased workers, final verdicts and a verifiable hash-chained audit log. The HTTP API does not expose call submission yet.
+The pipeline is available as a TypeScript module. It validates ingested calls, checks R5 in memory before redaction, stores only redacted turns and the sanitized R5 result in a SQLite file, and supports idempotent jobs, leased workers, final verdicts and a verifiable hash-chained audit log. Workers use the offline judge by default; Gemini is enabled only when `GEMINI_API_KEY` and `GEMINI_MODEL` are supplied in the environment. The HTTP API does not expose call submission yet.
 
 ## Run
 

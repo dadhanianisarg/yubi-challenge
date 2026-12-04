@@ -3,3 +3,8 @@ dist
 .git
 .gitignore
 npm-debug.log*
+.env
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
