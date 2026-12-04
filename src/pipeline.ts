@@ -65,6 +65,9 @@ export class CallPipeline {
       );
       CREATE TABLE IF NOT EXISTS audit_checkpoint (id INTEGER PRIMARY KEY CHECK(id = 1), record_count INTEGER NOT NULL, latest_hash TEXT NOT NULL);
       INSERT OR IGNORE INTO audit_checkpoint (id, record_count, latest_hash) VALUES (1, 0, 'GENESIS');
+      CREATE INDEX IF NOT EXISTS jobs_pending_claim_idx ON jobs(created_at, id) WHERE status = 'PENDING';
+      CREATE INDEX IF NOT EXISTS jobs_expired_claim_idx ON jobs(lease_until, created_at, id) WHERE status = 'PROCESSING';
+      CREATE INDEX IF NOT EXISTS jobs_exhausted_lease_idx ON jobs(lease_until) WHERE status = 'PROCESSING';
       CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
       CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
     `);
@@ -101,8 +104,8 @@ export class CallPipeline {
     try {
       this.deadLetterExhausted(now);
       while (true) {
-        const row = this.db.prepare(`SELECT * FROM jobs WHERE attempt_count < ? AND
-          (status = 'PENDING' OR (status = 'PROCESSING' AND lease_until <= ?)) ORDER BY created_at, id LIMIT 1`).get(this.maxAttempts, now) as JobRow | undefined;
+        const row = (this.db.prepare(`SELECT * FROM jobs WHERE status = 'PENDING' AND attempt_count < ? ORDER BY created_at, id LIMIT 1`).get(this.maxAttempts)
+          ?? this.db.prepare(`SELECT * FROM jobs WHERE status = 'PROCESSING' AND lease_until <= ? AND attempt_count < ? ORDER BY lease_until, created_at, id LIMIT 1`).get(now, this.maxAttempts)) as JobRow | undefined;
         if (!row) { this.db.exec('COMMIT'); return null; }
         try {
           const token = `${workerId}:${randomUUID()}`;

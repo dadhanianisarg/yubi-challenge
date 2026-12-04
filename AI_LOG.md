@@ -2,7 +2,7 @@
 
 ## Tools used
 - Claude: choosing the problem, build plan, prompts, code review
-- Codex (model: GPT-6 Luna): implementation of Steps 1 to 4
+- Codex (model: GPT-6 Luna): implementation of Steps 1 to 5
 
 ## Mistake 1: false positive in PAN detection
 - What went wrong: Codex's R5 PAN pattern allowed spaces between any letters, so "Your EMI is 4500 a month" was flagged as a PAN.
@@ -32,3 +32,9 @@
 - How it was found: all 116 tests passed, but an end-to-end probe during review with Claude exposed it.
 - Fix: added end-to-end tests through `CallPipeline.ingest()` and `CallWorker.processOne()` for R1-R8. The worker now uses the same claimed-job verdict combiner as the queue path, which restores the raw-text R5 result after redaction. Judge `NEEDS_REVIEW` now keeps a PASS at `NEEDS_REVIEW`; Gemini receives the rule definitions and strict reply shape, uses policy severities, redacts returned evidence/messages, and sends the key in `x-goog-api-key`.
 - Result: Step 4 end-to-end regressions cover R1-R8. The full suite passed (128 tests), the TypeScript build passed, and the container build passed.
+
+## Finding 5: rules do not generalise to new wording
+- What happened: on held-out synthetic calls, 34 of 100 violating calls passed; R3, R4, R7 and R8 had 0% recall.
+- How it was found: evaluation on phrasing kept separate from the development set.
+- Decision: rules were not tuned to the held-out set. This is reported as a limitation.
+

@@ -1,10 +1,8 @@
 # VoiceGuard
 
-VoiceGuard evaluates transcript calls against a versioned policy using the R1–R8 rules. It is currently a rules-only service skeleton; no calls are submitted or stored by the API.
+VoiceGuard evaluates transcript calls against a versioned policy using the R1–R8 rules. It is currently a rules-only service; the HTTP API does not accept calls yet.
 
-The rules use phrase and pattern matching with conservative review results where evidence is ambiguous. Identifier checks validate PAN format, Aadhaar Verhoeff checksums, and card Luhn checksums; matched evidence is masked. These heuristics do not understand every language or conversational context, so they are not a substitute for human review.
-
-The pipeline is available as a TypeScript module. It validates ingested calls, checks R5 in memory before redaction, stores only redacted turns and the sanitized R5 result in a SQLite file, and supports idempotent jobs, leased workers, final verdicts and a verifiable hash-chained audit log. Workers use the offline judge by default; Gemini is enabled only when `GEMINI_API_KEY` and `GEMINI_MODEL` are supplied in the environment. The HTTP API does not expose call submission yet.
+The pipeline validates calls, checks R5 in memory before redaction, stores only redacted turns and a sanitized R5 result in SQLite, and supports idempotent jobs, leased workers and a hash-chained audit log. Workers use the offline judge by default. Gemini is enabled only when `GEMINI_API_KEY` and `GEMINI_MODEL` are supplied in the environment.
 
 ## Run
 
@@ -14,15 +12,18 @@ With Docker and GNU Make installed:
 make run
 ```
 
-This builds the image (including the test stage) and starts the service on
-<http://localhost:3000>. Check `GET /health` to confirm it is running. No API
-key is required.
+This builds the `yubi-challenge` image, prints development and held-out evaluation plus a 10,000-call file-database benchmark, then starts the service at <http://localhost:3000>. Check `GET /health` to confirm it is running. If host port 3000 is busy, use `mingw32-make run HOST_PORT=3001` (or set `HOST_PORT` with GNU Make). No API key is needed. Benchmark results exclude LLM time.
 
 ## Docker-only fallback
 
-If Make is unavailable, run these commands from the repository root:
+If Make is unavailable, run these commands from the repository root. They use the same image name and order as `make run`:
 
 ```sh
-docker build -t voiceguard .
-docker run --rm -p 3000:3000 voiceguard
+docker build -t yubi-challenge .
+docker run --rm yubi-challenge node dist/evaluate.js
+docker run --rm -p 3000:3000 yubi-challenge
 ```
+
+Change the left side of the port mapping if port 3000 is busy (for example, `-p 3001:3000`).
+
+Synthetic examples are deterministic by seed. Development and held-out phrasing are separate; held-out results are reported without changing the rules. If `eval/manual.jsonl` exists, it is evaluated separately. Benchmark timings depend on the machine and cover the rules/offline-judge pipeline only.
