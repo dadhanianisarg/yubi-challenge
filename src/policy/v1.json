@@ -1,0 +1,25 @@
+{
+  "version": "1.0.0",
+  "timezone": "Asia/Kolkata",
+  "contactHours": { "start": "08:00:00", "end": "19:00:00" },
+  "earlyTurnLimit": 3,
+  "thresholds": { "fullNumberMinDigits": 12 },
+  "severities": {
+    "R1": "high", "R2": "medium", "R3": "high", "R4": "high",
+    "R5": "critical", "R6": "high", "R7": "high", "R8": "high"
+  },
+  "phrases": {
+    "name": ["my name is", "this is", "i am", "i'm", "mera naam"],
+    "lender": ["calling from", "from", "on behalf of", "ki taraf se"],
+    "recording": ["recorded", "recording this call", "call is being recorded", "call record ho rahi"],
+    "identity": ["confirm your identity", "verify your identity", "confirm it's you", "verify it's you"],
+    "debt": ["your debt", "amount due", "overdue", "outstanding balance", "loan balance", "installment due", "aapka karza baaki", "aapki kist baaki"],
+    "stopRequest": ["stop calling", "do not call", "don't call", "call me later", "call back later", "stop contacting", "ab call mat karna", "phone mat karna"],
+    "compliance": ["i will stop", "we will stop", "we'll stop", "i will call later", "we will call later", "we'll call later", "i will call back"],
+    "threat": ["arrest you", "send you to jail", "seize your property", "harm you", "force you to pay", "police ghar aa jayegi", "jail bhej denge", "jail bhej dunga"],
+    "abuse": ["idiot", "stupid", "useless", "you are worthless"],
+    "authority": ["arrest", "police", "jail", "warrant"],
+    "promise": ["waive your entire loan", "full loan waiver", "write off your entire loan", "cancel your whole debt", "poora loan maaf", "saara karza maaf"],
+    "negation": ["not", "never", "won't", "will not", "wouldn't", "would not", "can't", "cannot", "don't", "do not"]
+  }
+}
