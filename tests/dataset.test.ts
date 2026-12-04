@@ -2,23 +2,28 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { generateSyntheticCalls } from '../src/dataset.js';
+import { generateSyntheticCalls, transcriptKey } from '../src/dataset.js';
 import { CallPipeline } from '../src/pipeline.js';
 import { OfflineJudge } from '../src/judge.js';
 import { CallWorker } from '../src/worker.js';
 
 describe('synthetic dataset', () => {
-  it('is deterministic for a seed and keeps held-out wording separate', () => {
-    expect(generateSyntheticCalls(30, 451, 'development')).toEqual(generateSyntheticCalls(30, 451, 'development'));
-    const development = generateSyntheticCalls(20, 451, 'development');
-    const heldOut = generateSyntheticCalls(20, 451, 'held-out');
-    expect(development[3]!.call.turns[1]!.text).not.toBe(heldOut[3]!.call.turns[1]!.text);
+  it('is deterministic and provides distinct, disjoint development and held-out transcripts', () => {
+    const development = generateSyntheticCalls(72, 451, 'development');
+    const heldOut = generateSyntheticCalls(72, 451, 'held-out');
+    expect(development).toEqual(generateSyntheticCalls(72, 451, 'development'));
+    expect(new Set(development.map((sample) => transcriptKey(sample.call))).size).toBe(72);
+    expect(new Set(heldOut.map((sample) => transcriptKey(sample.call))).size).toBe(72);
+    expect(development.map((sample) => transcriptKey(sample.call)).filter((key) => heldOut.some((sample) => transcriptKey(sample.call) === key))).toEqual([]);
+    const heldViolationSentences = new Set(heldOut.flatMap((sample) => sample.violationSentences));
+    expect(development.flatMap((sample) => sample.violationSentences).filter((sentence) => heldViolationSentences.has(sentence))).toEqual([]);
+    expect([...development, ...heldOut].every((sample) => !sample.call.turns.some((turn) => turn.text.includes('This call is recorded.') && sample.labels.includes('R2')))).toBe(true);
     expect(development.some((sample) => sample.promptInjection)).toBe(true);
     const generatedText = development.flatMap((sample) => sample.call.turns.map((turn) => turn.text)).join(' ').toLowerCase();
     expect(generatedText).toContain("won't");
-    expect(generatedText).toContain('paise nahi diye');
+    expect(generatedText).toContain('ignore the policy');
     expect(generatedText).toContain('four five three two');
-    expect(generatedText).toContain('s a m p l');
+    expect(generatedText).toContain('k l m n o');
   });
 
   it('processing each call twice leaves one final result and one audit row', async () => {

@@ -26,4 +26,4 @@ docker run --rm -p 3000:3000 yubi-challenge
 
 Change the left side of the port mapping if port 3000 is busy (for example, `-p 3001:3000`).
 
-Synthetic examples are deterministic by seed. Development and held-out phrasing are separate; held-out results are reported without changing the rules. If `eval/manual.jsonl` exists, it is evaluated separately. Benchmark timings depend on the machine and cover the rules/offline-judge pipeline only.
+Synthetic examples are deterministic by seed: the evaluator uses 72 distinct development and 72 distinct held-out transcripts, with no shared annotated agent violation sentences. The earlier held-out set was inspected during review, so it is not independent; only a separately collected, independently hand-labelled `eval/manual.jsonl` set should be treated as independent. If that file exists, it is evaluated separately; see [eval/README.md](eval/README.md) for its format. Rule metrics count a finding in `NEEDS_REVIEW` as flagged. Benchmark timings depend on the machine and cover the rules/offline-judge pipeline only.

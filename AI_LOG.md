@@ -38,3 +38,8 @@
 - How it was found: evaluation on phrasing kept separate from the development set.
 - Decision: rules were not tuned to the held-out set. This is reported as a limitation.
 
+## Mistake 6: misleading evaluation data
+- What went wrong: 100 held-out calls were only 11 distinct texts, and some labels were wrong.
+- How it was found: review with Claude, counting unique transcripts and checking each label.
+- Fix: replaced the repeated samples with 72 distinct transcripts in each synthetic split, tested transcript uniqueness while ignoring call IDs, and asserted there are no shared annotated agent violation sentences between splits. Corrected labels for missing introductions and overlapping threats/debt disclosures. The evaluation now reports TP/FP/FN, precision/recall, distinct-transcript counts, and whether violating calls were caught, reviewed, or passed. No detection rules were changed. Added the manual JSONL format guide and copied `eval/` into the runtime image without creating manual examples.
+- Result: all 130 tests, the TypeScript build, Docker build, and the Node 26 container evaluation passed. In the new held-out set, 11/64 labelled violating calls passed and 11/64 went to review; recall remains weak for R3 (50%), R6 (37.5%), and R7 (25%). The earlier held-out set was inspected, so only a separately hand-labelled manual set can be considered independent.

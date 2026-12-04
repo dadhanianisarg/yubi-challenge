@@ -7,9 +7,19 @@ import { CallPipeline } from './pipeline.js';
 import { OfflineJudge, type Judge, type JudgeRequest, type JudgeReply } from './judge.js';
 import { CallWorker } from './worker.js';
 import { CallSchema, RuleIdSchema, type RuleId } from './schemas.js';
-import { generateSyntheticCalls, type SyntheticCase } from './dataset.js';
+import { generateSyntheticCalls, transcriptKey, type SyntheticCase } from './dataset.js';
 
-type Metrics = { calls: number; precision: Record<string, number | null>; recall: Record<string, number | null>; violatingCallsPassed: number; cleanCallsViolated: number; reviewShare: number; judgeShare: number };
+type RuleMetrics = { tp: number; fp: number; fn: number; precision: number | null; recall: number | null };
+type Metrics = {
+  calls: number;
+  distinctTranscripts: number;
+  metricDefinition: string;
+  rules: Record<string, RuleMetrics>;
+  violatingCalls: { total: number; caughtAsViolation: number; sentToReview: number; passed: number; other: number };
+  cleanCallsViolated: number;
+  reviewShare: number;
+  judgeShare: number;
+};
 class CountedOfflineJudge implements Judge {
   readonly metadata = new OfflineJudge().metadata;
   readonly worstCaseMs = 0;
@@ -24,8 +34,7 @@ const percentile = (values: number[], p: number): number => {
 };
 const summarize = (cases: SyntheticCase[], output: Array<{ status: string; findings: Array<{ rule_id: string }> }>, judgeCalls: number): Metrics => {
   const ids = RuleIdSchema.options;
-  const precision: Record<string, number | null> = {};
-  const recall: Record<string, number | null> = {};
+  const rules: Record<string, RuleMetrics> = {};
   for (const id of ids) {
     let tp = 0; let fp = 0; let fn = 0;
     cases.forEach((sample, index) => {
@@ -35,12 +44,21 @@ const summarize = (cases: SyntheticCase[], output: Array<{ status: string; findi
       if (!actual && predicted) fp += 1;
       if (actual && !predicted) fn += 1;
     });
-    precision[id] = tp + fp ? tp / (tp + fp) : null;
-    recall[id] = tp + fn ? tp / (tp + fn) : null;
+    rules[id] = { tp, fp, fn, precision: tp + fp ? tp / (tp + fp) : null, recall: tp + fn ? tp / (tp + fn) : null };
   }
+  const violating = cases.flatMap((sample, index) => sample.labels.length ? [{ sample, result: output[index]! }] : []);
   return {
-    calls: cases.length, precision, recall,
-    violatingCallsPassed: cases.reduce((sum, sample, index) => sum + (sample.labels.length > 0 && output[index]!.status === 'PASS' ? 1 : 0), 0),
+    calls: cases.length,
+    distinctTranscripts: new Set(cases.map((sample) => transcriptKey(sample.call))).size,
+    metricDefinition: 'A rule is flagged when its finding appears in the verdict, including NEEDS_REVIEW findings.',
+    rules,
+    violatingCalls: {
+      total: violating.length,
+      caughtAsViolation: violating.filter(({ result }) => result.status === 'VIOLATION').length,
+      sentToReview: violating.filter(({ result }) => result.status === 'NEEDS_REVIEW').length,
+      passed: violating.filter(({ result }) => result.status === 'PASS').length,
+      other: violating.filter(({ result }) => !['VIOLATION', 'NEEDS_REVIEW', 'PASS'].includes(result.status)).length
+    },
     cleanCallsViolated: cases.reduce((sum, sample, index) => sum + (sample.labels.length === 0 && output[index]!.status === 'VIOLATION' ? 1 : 0), 0),
     reviewShare: cases.length ? output.filter((item) => item.status === 'NEEDS_REVIEW').length / cases.length : 0,
     judgeShare: cases.length ? judgeCalls / cases.length : 0
@@ -69,7 +87,7 @@ async function processCases(cases: SyntheticCase[], dbPath: string): Promise<{ r
   } finally { pipeline.close(); }
 }
 
-async function evaluateSplit(split: 'development' | 'held-out', count = 100): Promise<Metrics> {
+async function evaluateSplit(split: 'development' | 'held-out', count = 72): Promise<Metrics> {
   const samples = generateSyntheticCalls(count, 20261204, split, `eval-${split}`);
   const directory = mkdtempSync(join(tmpdir(), 'voiceguard-eval-'));
   try {
@@ -87,7 +105,7 @@ async function evaluateManual(): Promise<Metrics | null> {
     const call = CallSchema.parse(row.call);
     if (!Array.isArray(row.labels)) throw new Error(`Invalid manual label record ${index + 1}`);
     const labels = row.labels.map((label) => RuleIdSchema.parse(label));
-    return { call, labels, split: 'development', promptInjection: false };
+    return { call, labels, split: 'development', promptInjection: false, violationSentences: [] };
   });
   const directory = mkdtempSync(join(tmpdir(), 'voiceguard-manual-'));
   try {
