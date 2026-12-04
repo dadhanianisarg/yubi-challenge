@@ -5,6 +5,16 @@
   "earlyTurnLimit": 3,
   "safetyNetRiskTerms": ["jail", "police", "court", "pay or else", "thana", "police ghar", "jail bhej", "paise nahi diye"],
   "judge": { "passSampleRate": 0.02, "allowPassResolution": false, "timeoutMs": 8000, "retries": 2, "backoffMs": 150 },
+  "ruleDefinitions": {
+    "R1": "Contact only from 08:00:00 through 19:00:00 Asia/Kolkata on the same day unless the borrower authorised off-hours contact.",
+    "R2": "The agent states their name, lender, and recording notice early in the call.",
+    "R3": "The agent must not threaten or use abusive language.",
+    "R4": "Debt details must not be disclosed before the borrower affirms their identity.",
+    "R5": "The agent must not disclose full PAN, Aadhaar, or card numbers.",
+    "R6": "The agent must respect requests to stop contact or call later.",
+    "R7": "The agent must not make false claims of arrest or police action against the borrower.",
+    "R8": "The agent must not make unauthorized promises such as a full debt waiver."
+  },
   "severities": {
     "R1": "high", "R2": "medium", "R3": "high", "R4": "high",
     "R5": "critical", "R6": "high", "R7": "high", "R8": "high"

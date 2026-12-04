@@ -2,7 +2,7 @@
 
 ## Tools used
 - Claude: choosing the problem, build plan, prompts, code review
-- Codex (model: GPT-6 Luna): implementation of Steps 1 to 3
+- Codex (model: GPT-6 Luna): implementation of Steps 1 to 4
 
 ## Mistake 1: false positive in PAN detection
 - What went wrong: Codex's R5 PAN pattern allowed spaces between any letters, so "Your EMI is 4500 a month" was flagged as a PAN.
@@ -26,3 +26,9 @@
 - What went wrong: a new test read the Dockerfile, which the Docker test stage did not copy.
 - How it was found: npm test passed on the host, but docker build failed with ENOENT (108 of 109 tests passed).
 - Fix: copied the Dockerfile into the test stage only.
+
+## Mistake 4: worker dropped the card and PAN check
+- What went wrong: the new worker re-ran R5 on redacted text, so exposed card numbers and PANs were marked PASS.
+- How it was found: all 116 tests passed, but an end-to-end probe during review with Claude exposed it.
+- Fix: added end-to-end tests through `CallPipeline.ingest()` and `CallWorker.processOne()` for R1-R8. The worker now uses the same claimed-job verdict combiner as the queue path, which restores the raw-text R5 result after redaction. Judge `NEEDS_REVIEW` now keeps a PASS at `NEEDS_REVIEW`; Gemini receives the rule definitions and strict reply shape, uses policy severities, redacts returned evidence/messages, and sends the key in `x-goog-api-key`.
+- Result: Step 4 end-to-end regressions cover R1-R8. The full suite passed (128 tests), the TypeScript build passed, and the container build passed.

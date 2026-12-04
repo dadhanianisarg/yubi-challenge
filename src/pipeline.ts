@@ -30,6 +30,16 @@ const rowToJob = (row: JobRow): ClaimedJob => {
   return { id: row.id, token: row.lease_token!, call: CallSchema.parse(JSON.parse(row.redacted_call)), r5, attempt: row.attempt_count };
 };
 
+export function evaluateClaimedJob(claim: ClaimedJob): Verdict {
+  const nonR5 = rules.filter((rule) => rule.id !== 'R5');
+  const base = evaluateCall(claim.call, nonR5);
+  const findings: Finding[] = [...base.findings];
+  if (claim.r5.outcome !== 'clear' && claim.r5.finding) findings.push(claim.r5.finding);
+  const status = claim.r5.outcome === 'violation' || base.status === 'VIOLATION' ? 'VIOLATION'
+    : claim.r5.outcome === 'unclear' || base.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'PASS';
+  return VerdictSchema.parse({ ...base, status, findings });
+}
+
 export class CallPipeline {
   readonly db: DatabaseSync;
   readonly maxAttempts: number;
@@ -136,12 +146,7 @@ export class CallPipeline {
   runOne(workerId: string, leaseMs = 30_000, now = this.clock()): boolean {
     const claim = this.claim(workerId, leaseMs, now);
     if (!claim) return false;
-    const nonR5 = rules.filter((rule) => rule.id !== 'R5');
-    const base = evaluateCall(claim.call, nonR5);
-    const findings: Finding[] = [...base.findings];
-    if (claim.r5.outcome !== 'clear' && claim.r5.finding) findings.push(claim.r5.finding);
-    const status = claim.r5.outcome === 'violation' || base.status === 'VIOLATION' ? 'VIOLATION' : claim.r5.outcome === 'unclear' || base.status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'PASS';
-    this.complete(claim, { ...base, status, findings }, this.clock());
+    this.complete(claim, evaluateClaimedJob(claim), this.clock());
     return true;
   }
 
