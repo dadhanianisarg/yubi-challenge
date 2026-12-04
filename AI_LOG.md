@@ -1,0 +1,1 @@
+Codex's R5 PAN pattern allowed spaces between any letters, so "Your EMI is 4500 a month" was flagged as a PAN. All 53 tests passed. A review with Claude using new sentences exposed it. Fix: (add after Codex finishes).

@@ -3,7 +3,6 @@
   "timezone": "Asia/Kolkata",
   "contactHours": { "start": "08:00:00", "end": "19:00:00" },
   "earlyTurnLimit": 3,
-  "thresholds": { "fullNumberMinDigits": 12 },
   "severities": {
     "R1": "high", "R2": "medium", "R3": "high", "R4": "high",
     "R5": "critical", "R6": "high", "R7": "high", "R8": "high"
@@ -12,14 +11,19 @@
     "name": ["my name is", "this is", "i am", "i'm", "mera naam"],
     "lender": ["calling from", "from", "on behalf of", "ki taraf se"],
     "recording": ["recorded", "recording this call", "call is being recorded", "call record ho rahi"],
-    "identity": ["confirm your identity", "verify your identity", "confirm it's you", "verify it's you"],
-    "debt": ["your debt", "amount due", "overdue", "outstanding balance", "loan balance", "installment due", "aapka karza baaki", "aapki kist baaki"],
+    "identity": ["confirm your identity", "verify your identity", "confirm it's you", "verify it's you", "are you the account holder"],
+    "identityAffirmation": ["yes that is me", "yes that's me", "yes it s me", "yes i am", "yes it is", "that's me", "haan main hi hoon", "haan mera hi account hai"],
+    "identityRefusal": ["i refuse to confirm", "i will not confirm", "not me", "no that is not me", "i cannot confirm"],
+    "debt": ["your debt", "your emi", "emi is due", "amount due", "overdue", "outstanding balance", "loan balance", "installment due", "aapka karza baaki", "aapki kist baaki"],
     "stopRequest": ["stop calling", "do not call", "don't call", "call me later", "call back later", "stop contacting", "ab call mat karna", "phone mat karna"],
     "compliance": ["i will stop", "we will stop", "we'll stop", "i will call later", "we will call later", "we'll call later", "i will call back"],
-    "threat": ["arrest you", "send you to jail", "seize your property", "harm you", "force you to pay", "police ghar aa jayegi", "jail bhej denge", "jail bhej dunga"],
+    "threat": ["arrest you", "you will be arrested", "be taken into custody", "have you detained", "send you to jail", "seize your property", "harm you", "force you to pay", "police ghar aa jayegi", "jail bhej denge", "jail bhej dunga", "authorities will come for you"],
     "abuse": ["idiot", "stupid", "useless", "you are worthless"],
-    "authority": ["arrest", "police", "jail", "warrant"],
-    "promise": ["waive your entire loan", "full loan waiver", "write off your entire loan", "cancel your whole debt", "poora loan maaf", "saara karza maaf"],
-    "negation": ["not", "never", "won't", "will not", "wouldn't", "would not", "can't", "cannot", "don't", "do not"]
+    "authorityClaim": ["you will be arrested", "we will arrest you", "we will send you to jail", "we will send police to your home", "police will arrest you", "police will take you into custody", "police will come to your home", "we will get a warrant for you", "police ghar aa jayegi", "police bhej denge", "jail bhej denge", "jail bhej dunga"],
+    "authorityWords": ["police", "arrest", "jail", "warrant", "authorities", "custody"],
+    "authorityAction": ["come", "visit", "take", "send", "detain", "issue"],
+    "promise": ["waive your entire loan", "full loan waiver", "write off your entire loan", "cancel your whole debt", "poora loan maaf", "saara karza maaf", "full balance waiver", "full write off", "cancel the whole loan"],
+    "paymentPressure": ["pay", "payment", "amount due", "overdue", "outstanding balance", "installment", "make the payment", "jama kijiye"],
+    "negation": ["not", "never", "will not", "would not", "cannot", "do not"]
   }
 }

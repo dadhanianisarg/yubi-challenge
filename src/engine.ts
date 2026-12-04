@@ -11,7 +11,7 @@ export function evaluateCall(input: Call, configuredRules: readonly Rule[] = rul
       const result = rule.evaluate(input);
       if (result.outcome === 'violation') hasViolation = true;
       if (result.outcome === 'unclear') hasUnclear = true;
-      if (result.finding) findings.push(result.finding);
+      if (result.finding && result.outcome !== 'clear') findings.push(result.finding);
     } catch {
       hasUnclear = true;
       findings.push({ rule_id: rule.id, severity: policy.severities[rule.id] as Finding['severity'], turn_index: null, evidence: '', message: `Rule ${rule.id} could not be evaluated; manual review is required.` });

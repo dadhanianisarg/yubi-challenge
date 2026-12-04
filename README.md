@@ -1,6 +1,8 @@
 # VoiceGuard
 
-Step 1 project skeleton for the VoiceGuard transcript auditing service.
+VoiceGuard evaluates transcript calls against a versioned policy using the R1–R8 rules. It is currently a rules-only service skeleton; no calls are submitted or stored by the API.
+
+The rules use phrase and pattern matching with conservative review results where evidence is ambiguous. Identifier checks validate PAN format, Aadhaar Verhoeff checksums, and card Luhn checksums; matched evidence is masked. These heuristics do not understand every language or conversational context, so they are not a substitute for human review.
 
 ## Run
 

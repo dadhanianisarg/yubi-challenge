@@ -50,7 +50,7 @@ const ruleCases: Array<[string, Rule, Array<[string, Call, string]>]> = [
   ]],
   ['R4 identity ordering', rules[3]!, [
     ['debt before identity', call([agent('Your outstanding balance is overdue.'), agent('Please verify your identity.')]), 'violation'],
-    ['identity before debt', call([agent("Please confirm it's you."), agent('Your outstanding balance is overdue.')]), 'clear'],
+    ['identity affirmed before debt', call([agent("Please confirm it's you."), borrower("Yes, it's me."), agent('Your outstanding balance is overdue.')]), 'clear'],
     ['no debt disclosed', call([agent('Hello, may I speak with you?')]), 'clear']
   ]],
   ['R5 full number exposure', rules[4]!, [
