@@ -20,7 +20,7 @@ JSONL file / POST /calls
   -> REST API -> dashboard
 ```
 
-Stack: TypeScript, Node LTS, Express, zod, better-sqlite3, Vitest, plain HTML dashboard, Docker.
+Stack: TypeScript, Node LTS, Express, zod, Node's built-in `node:sqlite` (`DatabaseSync`), Vitest, plain HTML dashboard, Docker. `node:sqlite` is available without a flag on the pinned Node 26 runtime (release-candidate stability as of this plan update).
 
 ## 3. Invariants (each needs a test)
 
@@ -101,9 +101,9 @@ Add table-driven tests per rule with positive, negative and boundary cases, incl
 
 ```
 Read BUILD_PLAN.md. Do Step 3 only.
-Add redaction of Aadhaar, PAN, card and phone numbers before anything is stored or logged; R5 must still be able to detect exposure, so detect first in memory and store only masked evidence.
-Build a SQLite job queue with atomic claim, lease expiry, bounded retries and a dead-letter state. Writing the verdict, the audit record and the job status must be one transaction. Enforce uniqueness on (call_id, policy_version).
-Add a hash-chained audit log with a verify function.
+Use Node's built-in `node:sqlite` `DatabaseSync` without startup flags on pinned Node 26. Add a SQLite job queue with atomic claims, lease expiry, worker tokens, bounded retries and a dead-letter state. Enforce uniqueness on (call_id, policy_version) and a canonical input content hash: identical retries return the existing job; different content for an existing ID is rejected.
+Evaluate R5 on raw transcript text in memory, redact Aadhaar, PAN, card and phone identifiers in every turn from both speakers, and persist only the redacted call plus the sanitized R5 result. Never log raw calls or validation details.
+Write the verdict, audit record and job status in one transaction, requiring the current unexpired worker lease. Add a hash-chained append-only audit log with a verify function.
 Write tests for invariants I1, I4, I6 and I7, including a simulated worker crash.
 ```
 
