@@ -1,5 +1,6 @@
 import policy from './policy/v1.json' with { type: 'json' };
 import type { Call, Finding, RuleId } from './schemas.js';
+import { detectIdentifiers } from './identifiers.js';
 
 export type RuleResult = { outcome: 'violation' | 'clear' | 'unclear'; finding?: Finding };
 export interface Rule { readonly id: RuleId; evaluate(call: Call): RuleResult }
@@ -76,50 +77,19 @@ export const ruleR4: Rule = { id: 'R4', evaluate(call) {
 export const ruleR5: Rule = { id: 'R5', evaluate(call) {
   for (const index of agentTurns(call)) {
     const raw = call.turns[index]!.text;
-    const normalized = normalize(raw);
-    const pan = raw.match(/\b[A-Z]{5}[ -]?\d[ -]?\d[ -]?\d[ -]?\d[ -]?[A-Z]\b/i);
-    if (pan) return result(call, 'R5', 'violation', 'The agent appears to have read out a PAN.', index, '[PAN masked]');
-
-    const digitWords: Record<string, string> = { zero:'0', oh:'0', one:'1', two:'2', three:'3', four:'4', five:'5', six:'6', seven:'7', eight:'8', nine:'9', shunya:'0', ek:'1', do:'2', teen:'3', chaar:'4', paanch:'5', cheh:'6', saat:'7', aath:'8', nau:'9' };
-    const numericSequences = [...raw.matchAll(/(?:\d[\s-]?){12,19}/g)].map((match) => ({ digits: match[0].replace(/\D/g, ''), index: match.index }));
-    const candidates = [...numericSequences];
-    let spokenRun = '';
-    for (const word of normalized.split(' ')) {
-      if (digitWords[word] !== undefined) spokenRun += digitWords[word];
-      else {
-        if (spokenRun.length >= 12 && spokenRun.length <= 19) candidates.push({ digits: spokenRun, index: Math.max(0, raw.toLowerCase().indexOf(word)) });
-        spokenRun = '';
-      }
-    }
-    if (spokenRun.length >= 12 && spokenRun.length <= 19) candidates.push({ digits: spokenRun, index: Math.max(0, raw.length - spokenRun.length) });
-
     let suspicious: { kind: 'Aadhaar-like' | 'card-like'; digits: string } | undefined;
-    for (const candidate of candidates) {
-      const digits = candidate.digits;
-      const local = normalize(raw.slice(Math.max(0, candidate.index - 45), candidate.index));
-      const contextAadhaar = /\b(aadhaar|aadhar)\b/.test(local);
-      const contextCard = /\b(card|credit|debit)\b/.test(local);
-      const referenceLabel = /\b(?:loan )?reference(?: number)?(?: is|:)?\s*$|\baccount reference(?: is|:)?\s*$|\bloan id(?: is|:)?\s*$/.test(local);
-      if (referenceLabel) continue;
-      if (digits.length === 12) {
-        if (verhoeffValid(digits)) return result(call, 'R5', 'violation', 'The agent appears to have read out a valid Aadhaar number.', index, '[Aadhaar masked]');
-        if (contextAadhaar) suspicious ??= { kind: 'Aadhaar-like', digits };
-      }
-      if (digits.length >= 13 && digits.length <= 19) {
-        if (luhnValid(digits)) return result(call, 'R5', 'violation', 'The agent appears to have read out a valid card number.', index, '[card number masked]');
-        if (contextCard) suspicious ??= { kind: 'card-like', digits };
-      }
+    for (const match of detectIdentifiers(raw)) {
+      if (match.referenceLabelled) continue;
+      if (match.kind === 'pan') return result(call, 'R5', 'violation', 'The agent appears to have read out a PAN.', index, '[PAN masked]');
+      if (match.kind === 'aadhaar' || match.kind === 'card') return result(call, 'R5', 'violation', `The agent appears to have read out a valid ${match.kind} number.`, index, `[${match.kind} number masked]`);
+      if (match.kind === 'suspicious-aadhaar') suspicious ??= { kind: 'Aadhaar-like', digits: match.digits ?? '' };
+      if (match.kind === 'suspicious-card') suspicious ??= { kind: 'card-like', digits: match.digits ?? '' };
     }
     if (suspicious?.kind === 'Aadhaar-like') return result(call, 'R5', 'unclear', 'An Aadhaar-like value failed Verhoeff checksum validation.', index, '[Aadhaar-like value masked]');
     if (suspicious) return result(call, 'R5', 'unclear', 'A card-like value failed Luhn checksum validation.', index, '[card-like value masked]');
   }
   return { outcome: 'clear' };
 } };
-
-const verhoeffD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
-const verhoeffP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
-const verhoeffValid = (digits: string): boolean => [...digits].reverse().reduce((checksum, digit, index) => verhoeffD[checksum]![verhoeffP[index % 8]![Number(digit)]!]!, 0) === 0;
-const luhnValid = (digits: string): boolean => [...digits].reverse().map(Number).reduce((sum, digit, index) => { const doubled = index % 2 === 1 ? digit * 2 : digit; return sum + (doubled > 9 ? doubled - 9 : doubled); }, 0) % 10 === 0;
 
 export const ruleR6: Rule = { id: 'R6', evaluate(call) {
   for (let i = 0; i < call.turns.length; i += 1) if (call.turns[i]!.speaker === 'borrower' && contains(textAt(call, i), phrases.stopRequest)) {

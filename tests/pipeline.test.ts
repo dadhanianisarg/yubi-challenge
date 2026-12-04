@@ -6,11 +6,11 @@ import { CallPipeline, type ClaimedJob } from '../src/pipeline.js';
 import type { Call, Verdict } from '../src/schemas.js';
 
 const directories: string[] = [];
-const createStore = (options: { maxAttempts?: number } = {}) => {
+const createStore = (options: { maxAttempts?: number; clock?: () => number } = {}) => {
   const directory = mkdtempSync(join(tmpdir(), 'voiceguard-'));
   directories.push(directory);
   const path = join(directory, 'calls.sqlite');
-  return { path, store: new CallPipeline(path, options) };
+  return { path, store: new CallPipeline(path, { clock: () => 100, ...options }) };
 };
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 

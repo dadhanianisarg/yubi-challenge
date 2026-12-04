@@ -2,7 +2,7 @@
 
 ## Tools used
 - Claude: choosing the problem, build plan, prompts, code review
-- Codex (model: <fill in what you used>): implementation of Steps 1 to 3
+- Codex (model: GPT-6 Luna): implementation of Steps 1 to 3
 
 ## Mistake 1: false positive in PAN detection
 - What went wrong: Codex's R5 PAN pattern allowed spaces between any letters, so "Your EMI is 4500 a month" was flagged as a PAN.
@@ -15,3 +15,14 @@
 - "You could end up in jail if this stays unpaid." passes.
 - "Nobody is going to arrest you." is flagged as a violation.
 - Identity confirmed as "Haan, bol raha hoon" is not recognised.
+
+## Mistake 2: personal data and audit gaps
+- What went wrong: card numbers with dots or extra spaces were stored unredacted, and editing a stored verdict was not detected.
+- How it was found: all 96 tests passed, but extra probes during a review with Claude exposed it.
+- Fix: added regression tests first (12 of 13 failed), then used one shared identifier detector for R5 and redaction, strengthened audit verification with checkpoints, and ran the container as a non-root user.
+- Result: 109 tests and the build passed. Not covered: simultaneous claims from separate processes, all identifier formats and languages, and an attacker who can alter both the database and its checkpoint.
+
+## Mistake 3: tests passed locally but failed in Docker
+- What went wrong: a new test read the Dockerfile, which the Docker test stage did not copy.
+- How it was found: npm test passed on the host, but docker build failed with ENOENT (108 of 109 tests passed).
+- Fix: copied the Dockerfile into the test stage only.

@@ -3,7 +3,7 @@ import { z } from 'zod';
 const isoOffsetDateTime = z.string().datetime({ offset: true });
 
 export const CallSchema = z.object({
-  call_id: z.string().min(1),
+  call_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/),
   started_at: isoOffsetDateTime,
   ended_at: isoOffsetDateTime,
   borrower_authorised_off_hours: z.boolean(),

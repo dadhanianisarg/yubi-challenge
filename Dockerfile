@@ -12,6 +12,7 @@ RUN npm run build
 
 FROM dependencies AS test
 COPY tsconfig.json ./
+COPY Dockerfile ./Dockerfile
 COPY src ./src
 COPY tests ./tests
 RUN npm test && touch /app/.tests-passed
@@ -23,4 +24,5 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=test /app/.tests-passed ./tests-passed
 EXPOSE 3000
+USER node
 CMD ["node", "dist/server.js"]
