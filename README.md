@@ -13,10 +13,13 @@ Without `make` (for example Windows PowerShell):
 ```sh
 docker build -t yubi-challenge .
 docker run --rm yubi-challenge node dist/evaluate.js
+docker run --rm yubi-challenge node dist/loadtest.js
 docker run --rm -p 3000:3000 yubi-challenge
 ```
 
 This builds the image (running the tests), prints the evaluation and a 10,000-call benchmark, then serves the review desk at http://localhost:3000. No API key is needed. If port 3000 is busy, use `-p 3001:3000`. Data is discarded when the container is removed.
+
+The separate `loadtest` command first creates a 5,000-call file-backed backlog, then compares 1, 2 and 4 worker processes and runs a 4-worker lease-recovery case. It is intentionally not part of `make run`; it uses fresh temporary databases and the offline judge. `npm run loadtest` runs the same workload locally.
 
 ## Execution flow
 
