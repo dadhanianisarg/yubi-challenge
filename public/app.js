@@ -1,3 +1,5 @@
+import { formatIst, keyboardAction, reviewDecisionPayload, statusText } from './ui-utils.js';
+
 const byId = (id) => document.getElementById(id);
 const queueList = byId('queue-list');
 const queueState = byId('queue-state');
@@ -40,6 +42,28 @@ function primarySeverity(record) {
   return record.verdict.findings.map((finding) => finding.severity).sort((a, b) => (severityRank[a] ?? 9) - (severityRank[b] ?? 9))[0] ?? 'low';
 }
 
+function findingTitle(record) {
+  return record.verdict.findings[0]?.message || (record.verdict.status === 'NEEDS_REVIEW' ? 'Call needs a closer review' : 'Policy violation identified');
+}
+
+function ruleSummary(record) {
+  return record.verdict.findings.map((finding) => finding.rule_id).filter((rule, index, all) => all.indexOf(rule) === index).join(', ') || 'No rule finding';
+}
+
+function noteForRule(ruleId) {
+  const notes = {
+    R1: 'Check whether the call took place within permitted hours or had borrower authorisation.',
+    R2: 'Check that the agent identified themselves and disclosed that the call was recorded.',
+    R3: 'Review the wording and context of the agent’s statement.',
+    R4: 'Check whether identity was affirmed before debt details were discussed.',
+    R5: 'Confirm the identifier exposure and follow the applicable privacy process.',
+    R6: 'Review whether the borrower was pressed after asking the agent to stop.',
+    R7: 'Check whether the agent threatened action against the borrower.',
+    R8: 'Review whether the agent used abusive or insulting language.'
+  };
+  return notes[ruleId] || 'Review this line against the applicable policy.';
+}
+
 function renderQueue() {
   queueList.replaceChildren();
   queue.forEach((record, index) => {
@@ -50,11 +74,14 @@ function renderQueue() {
     button.setAttribute('aria-current', String(record.call_id === selectedCallId));
     button.addEventListener('click', () => selectCall(record.call_id, index));
 
+    const title = document.createElement('span');
+    title.className = 'queue-title';
+    title.textContent = findingTitle(record);
     const top = document.createElement('span');
     top.className = 'queue-item-top';
     const id = document.createElement('span');
     id.className = 'queue-id';
-    id.textContent = record.call_id;
+    id.textContent = `${record.call_id} · ${ruleSummary(record)}`;
     const severity = document.createElement('span');
     const severityValue = primarySeverity(record);
     severity.className = `severity ${severityValue}`;
@@ -63,8 +90,8 @@ function renderQueue() {
 
     const sub = document.createElement('span');
     sub.className = 'queue-sub';
-    sub.textContent = `${record.status.replaceAll('_', ' ')} · ${record.verdict.findings.map((finding) => finding.rule_id).join(', ') || 'No findings'}`;
-    button.append(top, sub);
+    sub.textContent = statusText(record.verdict.status);
+    button.append(title, top, sub);
     item.append(button);
     queueList.append(item);
   });
@@ -109,7 +136,7 @@ async function loadQueue() {
   }
 }
 
-function createFindingCard(finding, status) {
+function createFindingCard(finding) {
   const card = document.createElement('article');
   card.className = `finding ${finding.severity}`;
   const title = document.createElement('div');
@@ -118,21 +145,9 @@ function createFindingCard(finding, status) {
   badge.className = `severity ${finding.severity}`;
   badge.textContent = finding.severity;
   const rule = document.createElement('span');
-  rule.textContent = `${finding.rule_id} · ${status.replaceAll('_', ' ')}`;
+  rule.textContent = finding.rule_id;
   title.append(badge, rule);
-  const message = document.createElement('p');
-  message.textContent = finding.message;
-  const next = document.createElement('p');
-  next.className = 'next-step';
-  next.textContent = nextStepFor(status);
-  card.append(title, message);
-  if (finding.evidence) {
-    const evidence = document.createElement('p');
-    evidence.className = 'next-step';
-    evidence.textContent = `Evidence: ${finding.evidence}`;
-    card.append(evidence);
-  }
-  card.append(next);
+  card.append(title);
   return card;
 }
 
@@ -158,10 +173,11 @@ function renderDetail(record) {
   detailError.hidden = true;
   detailLoading.hidden = true;
   detailRoot.hidden = false;
-  byId('call-id').textContent = record.call_id;
-  byId('machine-status').textContent = record.verdict.status.replaceAll('_', ' ');
+  byId('finding-title').textContent = findingTitle(record);
+  byId('call-secondary').textContent = `${record.call_id} · ${ruleSummary(record)}`;
+  byId('machine-status').textContent = statusText(record.verdict.status);
   byId('machine-status').className = `status-label ${record.verdict.status}`;
-  byId('call-time').textContent = new Date(record.call.started_at).toLocaleString();
+  byId('call-time').textContent = formatIst(record.call.started_at);
   byId('review-state').textContent = record.review
     ? `Latest officer decision: ${record.review.decision}${record.review.reason ? ` · ${record.review.reason}` : ''}`
     : 'No officer decision recorded';
@@ -170,7 +186,7 @@ function renderDetail(record) {
   conversationRoot.replaceChildren();
   const findingsByTurn = new Map();
   for (const finding of record.verdict.findings) {
-    findingsRoot.append(createFindingCard(finding, record.verdict.status));
+    findingsRoot.append(createFindingCard(finding));
     if (finding.turn_index !== null) {
       const existing = findingsByTurn.get(finding.turn_index) ?? [];
       existing.push(finding);
@@ -180,17 +196,20 @@ function renderDetail(record) {
   record.call.turns.forEach((turn, index) => {
     const row = document.createElement('article');
     const related = findingsByTurn.get(index) ?? [];
-    row.className = related.length ? 'turn flagged' : 'turn';
+    const severityValue = related.map((finding) => finding.severity).sort((a, b) => (severityRank[a] ?? 9) - (severityRank[b] ?? 9))[0];
+    const severityClass = severityValue ? (['critical', 'high'].includes(severityValue) ? 'problem-red' : 'problem-amber') : '';
+    row.className = `turn${severityClass ? ` ${severityClass}` : ''}`;
     const speaker = document.createElement('span');
     speaker.className = 'speaker';
     speaker.textContent = turn.speaker;
     const text = document.createElement('p');
     text.className = 'turn-text';
-    appendHighlightedText(text, turn.text, related[0]?.evidence ?? '');
+    const evidence = related.map((finding) => finding.evidence).find(Boolean) ?? '';
+    appendHighlightedText(text, turn.text, evidence);
     row.append(speaker, text);
     const note = document.createElement('aside');
     note.className = 'inline-note';
-    note.textContent = related.map((finding) => finding.message).join(' ');
+    note.textContent = [...new Set(related.map((finding) => noteForRule(finding.rule_id)))].join(' ');
     if (related.length) row.append(note);
     else row.append(document.createElement('span'));
     conversationRoot.append(row);
@@ -230,7 +249,8 @@ let queueIndex = 0;
 async function recordDecision(decision) {
   if (!selectedRecord || busy) return;
   const reason = byId('dismiss-reason').value.trim();
-  if (decision === 'dismiss' && !reason) {
+  const payload = reviewDecisionPayload(decision, reason);
+  if (!payload) {
     decisionFeedback.textContent = 'Enter a reason before dismissing this finding.';
     byId('dismiss-reason').focus();
     return;
@@ -241,12 +261,12 @@ async function recordDecision(decision) {
   decisionFeedback.textContent = 'Saving review decision…';
   try {
     const result = await requestJson(`/api/calls/${encodeURIComponent(selectedRecord.call_id)}/review`, {
-      method: 'POST', body: JSON.stringify(decision === 'dismiss' ? { decision, reason } : { decision })
+      method: 'POST', body: JSON.stringify(payload)
     });
     selectedRecord.review = result.review;
     selectedRecord.verdict = result.verdict;
     byId('review-state').textContent = `Latest officer decision: ${result.review.decision}${result.review.reason ? ` · ${result.review.reason}` : ''}`;
-    decisionFeedback.textContent = `Decision recorded. Machine verdict remains ${result.verdict.status.replaceAll('_', ' ')}.`;
+    decisionFeedback.textContent = `Decision recorded. Machine verdict remains ${statusText(result.verdict.status)}.`;
     byId('dismiss-reason').value = '';
   } catch (error) {
     decisionFeedback.textContent = error.message || 'The decision could not be saved.';
@@ -264,14 +284,15 @@ byId('severity-filter').addEventListener('change', () => { selectedCallId = null
 byId('confirm-button').addEventListener('click', () => void recordDecision('confirm'));
 byId('dismiss-button').addEventListener('click', () => void recordDecision('dismiss'));
 document.addEventListener('keydown', (event) => {
-  if (event.altKey || event.ctrlKey || event.metaKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return;
-  if (event.key.toLowerCase() === 'n') {
+  const action = keyboardAction(event);
+  if (!action) return;
+  if (action === 'next') {
     if (queue.length) {
       queueIndex = (queue.findIndex((record) => record.call_id === selectedCallId) + 1) % queue.length;
       void selectCall(queue[queueIndex].call_id, queueIndex);
     }
-  } else if (event.key.toLowerCase() === 'c') void recordDecision('confirm');
-  else if (event.key.toLowerCase() === 'd') void recordDecision('dismiss');
+  } else if (action === 'confirm') void recordDecision('confirm');
+  else if (action === 'dismiss') void recordDecision('dismiss');
 });
 
 void checkHealth();

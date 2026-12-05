@@ -22,7 +22,10 @@ const drainQueue = async (): Promise<void> => {
   } finally { workerBusy = false; }
 };
 
-for (const sample of generateSyntheticCalls(6, 20261204, 'development', 'startup')) {
+const startupScenarios = generateSyntheticCalls(72, 20261204, 'development', 'startup-desk-v2');
+const startupSamples = [startupScenarios.find((sample) => sample.labels.includes('R2')), startupScenarios.find((sample) => sample.labels.includes('R5'))]
+  .filter((sample): sample is NonNullable<typeof sample> => Boolean(sample));
+for (const sample of startupSamples) {
   try { pipeline.ingest(sample.call); } catch { /* Startup remains available if a prior seed row already exists. */ }
 }
 

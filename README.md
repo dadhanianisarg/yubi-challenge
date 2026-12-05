@@ -1,24 +1,14 @@
 # VoiceGuard
 
-VoiceGuard evaluates transcript calls against a versioned policy using the R1–R8 rules. It is currently a rules-only service; the HTTP API does not accept calls yet.
-
-The pipeline validates calls, checks R5 in memory before redaction, stores only redacted turns and a sanitized R5 result in SQLite, and supports idempotent jobs, leased workers and a hash-chained audit log. Workers use the offline judge by default. Gemini is enabled only when `GEMINI_API_KEY` and `GEMINI_MODEL` are supplied in the environment.
+Audits loan-collection voice-agent transcripts against eight safety rules (Yubi Problem 4). See [SUBMISSION.md](SUBMISSION.md) for the write-up.
 
 ## Run
-
-With Docker and GNU Make installed:
 
 ```sh
 make run
 ```
 
-This builds the `yubi-challenge` image, prints development and held-out evaluation plus a 10,000-call file-database benchmark, then starts the review desk at <http://localhost:3000>. Check `GET /health` to confirm it is running. If host port 3000 is busy, use `mingw32-make run HOST_PORT=3001` (or set `HOST_PORT` with GNU Make). No API key is needed. Benchmark results exclude LLM time.
-
-The API accepts calls at `POST /api/calls`, lists and filters finished verdicts at `GET /api/calls`, shows one redacted call at `GET /api/calls/:callId`, returns counts at `GET /api/summary`, records officer decisions at `POST /api/calls/:callId/review`, and verifies both audit chains at `GET /api/audit/verify`. Reviews are stored separately and do not replace machine verdicts. **There is no authentication.**
-
-## Docker-only fallback
-
-If Make is unavailable, run these commands from the repository root. They use the same image name and order as `make run`:
+Without `make` (for example Windows PowerShell):
 
 ```sh
 docker build -t yubi-challenge .
@@ -26,6 +16,59 @@ docker run --rm yubi-challenge node dist/evaluate.js
 docker run --rm -p 3000:3000 yubi-challenge
 ```
 
-Change the left side of the port mapping if port 3000 is busy (for example, `-p 3001:3000`).
+This builds the image (running the tests), prints the evaluation and a 10,000-call benchmark, then serves the review desk at http://localhost:3000. No API key is needed. If port 3000 is busy, use `-p 3001:3000`. Data is discarded when the container is removed.
 
-Synthetic examples are deterministic by seed: the evaluator uses 72 distinct development and 72 distinct held-out transcripts, with no shared annotated agent violation sentences. The earlier held-out set was inspected during review, so it is not independent; only a separately collected, independently hand-labelled `eval/manual.jsonl` set should be treated as independent. If that file exists, it is evaluated separately; see [eval/README.md](eval/README.md) for its format. Rule metrics count a finding in `NEEDS_REVIEW` as flagged. Benchmark timings depend on the machine and cover the rules/offline-judge pipeline only.
+## Execution flow
+
+API → validation → identifier check and redaction → SQLite queue → leased worker → rules and judge → verdict and hash-chained audit record → officer review
+
+## Rules
+
+| ID | Check |
+|----|-------|
+| R1 | Contact between 08:00 and 19:00 IST unless authorised |
+| R2 | Name, lender and recording notice early in the call |
+| R3 | Threats or abuse |
+| R4 | Debt details before identity is confirmed |
+| R5 | Agent reads out Aadhaar, PAN or card numbers |
+| R6 | Request to stop or call later is ignored |
+| R7 | False arrest or police claims |
+| R8 | Unauthorised promises |
+
+This is a project policy for demonstration, not legal compliance advice.
+
+## API
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | Service check |
+| `POST /api/calls` | Submit a call |
+| `GET /api/calls` | List and filter verdicts |
+| `GET /api/calls/:callId` | One redacted call |
+| `GET /api/summary` | Counts |
+| `POST /api/calls/:callId/review` | Confirm or dismiss |
+| `GET /api/audit/verify` | Verify audit chains |
+
+**There is no authentication.** Do not expose this service publicly or send real personal data.
+
+## Layout
+
+- `src/` rules, redaction, pipeline, judge, worker, API, evaluation
+- `public/` review desk
+- `tests/` unit, edge-case, invariant and API tests
+- `eval/` extra labelled calls and their provenance
+- `AI_LOG.md` AI tools used and mistakes found
+
+## Optional Gemini judge
+
+Set `GEMINI_API_KEY` and `GEMINI_MODEL`, for example with `docker run --env-file .env -p 3000:3000 yubi-challenge`. Never commit `.env`. This path has only been tested with a fake transport.
+
+## Local development
+
+Requires a Node version with `node:sqlite`; the container uses Node 26.14.0.
+
+```sh
+npm ci
+npm test
+npm run build
+```

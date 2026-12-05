@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VoiceGuard review desk</title>
   <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -29,7 +29,7 @@
       <div id="detail-error" class="error-box" role="alert" hidden></div>
       <article id="call-detail" hidden>
         <div class="call-heading">
-          <div><p class="eyebrow">Call record</p><h2 id="call-id"></h2></div>
+          <div class="call-title"><p class="eyebrow">Call record</p><h2 id="finding-title"></h2><p id="call-secondary" class="call-secondary"></p></div>
           <span id="machine-status" class="status-label"></span>
         </div>
         <div class="call-meta"><span id="call-time"></span><span id="review-state"></span></div>
