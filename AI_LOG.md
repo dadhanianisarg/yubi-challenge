@@ -3,7 +3,7 @@
 ## Tools used
 
 - Claude: choosing the problem, build plan, prompts, code review, drafting README and SUBMISSION, test calls
-- Codex (model: GPT-6 Luna): implementation of Steps 1 to 6
+- Codex (model: GPT-6 Luna): implementation of Steps 1 to 6 and the backlog load test
 
 ## Mistake 1: false positive in PAN detection
 
