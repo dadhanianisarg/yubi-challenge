@@ -12,7 +12,9 @@ With Docker and GNU Make installed:
 make run
 ```
 
-This builds the `yubi-challenge` image, prints development and held-out evaluation plus a 10,000-call file-database benchmark, then starts the service at <http://localhost:3000>. Check `GET /health` to confirm it is running. If host port 3000 is busy, use `mingw32-make run HOST_PORT=3001` (or set `HOST_PORT` with GNU Make). No API key is needed. Benchmark results exclude LLM time.
+This builds the `yubi-challenge` image, prints development and held-out evaluation plus a 10,000-call file-database benchmark, then starts the review desk at <http://localhost:3000>. Check `GET /health` to confirm it is running. If host port 3000 is busy, use `mingw32-make run HOST_PORT=3001` (or set `HOST_PORT` with GNU Make). No API key is needed. Benchmark results exclude LLM time.
+
+The API accepts calls at `POST /api/calls`, lists and filters finished verdicts at `GET /api/calls`, shows one redacted call at `GET /api/calls/:callId`, returns counts at `GET /api/summary`, records officer decisions at `POST /api/calls/:callId/review`, and verifies both audit chains at `GET /api/audit/verify`. Reviews are stored separately and do not replace machine verdicts. **There is no authentication.**
 
 ## Docker-only fallback
 

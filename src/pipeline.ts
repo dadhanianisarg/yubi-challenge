@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { CallSchema, FindingSchema, VerdictSchema, type Call, type Finding, type Verdict } from './schemas.js';
 import policy from './policy/v1.json' with { type: 'json' };
-import { redactCall } from './redaction.js';
+import { redactCall, redactText } from './redaction.js';
 import { rules, type RuleResult } from './rules.js';
 import { evaluateCall } from './engine.js';
 import { detectIdentifiers } from './identifiers.js';
@@ -14,11 +14,19 @@ export type IngestResult = { jobId: string; duplicate: boolean; status: JobStatu
 type AuditRow = { sequence: number; payload_json: string; previous_hash: string; record_hash: string };
 export type AuditCheckpoint = { count: number; hash: string };
 export type JudgeAuditMetadata = { type: 'offline' | 'gemini'; model: string; promptVersion: string };
+export type ReviewCheckpoint = { count: number; hash: string };
+export type ReviewDecision = 'confirm' | 'dismiss';
+export type ReviewRecord = { decision: ReviewDecision; reason: string; timestamp: number };
+export type CallRecord = { call_id: string; status: Verdict['status']; call: Call; verdict: Verdict; review: ReviewRecord | null; updated_at: number };
 
 const canonical = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(',')}}`;
   return JSON.stringify(value);
+};
+const reviewFromPayload = (payloadJson: string): ReviewRecord => {
+  const payload = JSON.parse(payloadJson) as { decision: ReviewDecision; reason: string; timestamp: number };
+  return { decision: payload.decision, reason: payload.reason, timestamp: payload.timestamp };
 };
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 const safeR5 = (result: RuleResult): string => JSON.stringify(result);
@@ -65,11 +73,19 @@ export class CallPipeline {
       );
       CREATE TABLE IF NOT EXISTS audit_checkpoint (id INTEGER PRIMARY KEY CHECK(id = 1), record_count INTEGER NOT NULL, latest_hash TEXT NOT NULL);
       INSERT OR IGNORE INTO audit_checkpoint (id, record_count, latest_hash) VALUES (1, 0, 'GENESIS');
+      CREATE TABLE IF NOT EXISTS review_log (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL REFERENCES jobs(id),
+        payload_json TEXT NOT NULL, previous_hash TEXT NOT NULL, record_hash TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS review_checkpoint (id INTEGER PRIMARY KEY CHECK(id = 1), record_count INTEGER NOT NULL, latest_hash TEXT NOT NULL);
+      INSERT OR IGNORE INTO review_checkpoint (id, record_count, latest_hash) VALUES (1, 0, 'GENESIS');
       CREATE INDEX IF NOT EXISTS jobs_pending_claim_idx ON jobs(created_at, id) WHERE status = 'PENDING';
       CREATE INDEX IF NOT EXISTS jobs_expired_claim_idx ON jobs(lease_until, created_at, id) WHERE status = 'PROCESSING';
       CREATE INDEX IF NOT EXISTS jobs_exhausted_lease_idx ON jobs(lease_until) WHERE status = 'PROCESSING';
       CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
       CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS review_no_update BEFORE UPDATE ON review_log BEGIN SELECT RAISE(ABORT, 'review log is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS review_no_delete BEFORE DELETE ON review_log BEGIN SELECT RAISE(ABORT, 'review log is append-only'); END;
     `);
   }
 
@@ -158,8 +174,62 @@ export class CallPipeline {
     return row ? { id: row.id, status: row.status, attempt_count: row.attempt_count, verdict: row.verdict_json ? VerdictSchema.parse(JSON.parse(row.verdict_json)) : null, redactedCall: CallSchema.parse(JSON.parse(row.redacted_call)), r5: JSON.parse(row.r5_result) as RuleResult } : null;
   }
 
+  listCalls(limit = 500): CallRecord[] {
+    const rows = this.db.prepare("SELECT id, call_id, status, redacted_call, verdict_json, updated_at FROM jobs WHERE verdict_json IS NOT NULL ORDER BY updated_at DESC LIMIT ?").all(Math.max(1, Math.min(1000, Math.trunc(limit)))) as unknown as Array<{ id: string; call_id: string; status: JobStatus; redacted_call: string; verdict_json: string; updated_at: number }>;
+    const latestReview = this.db.prepare('SELECT payload_json FROM review_log WHERE job_id = ? ORDER BY sequence DESC LIMIT 1');
+    return rows.map((row) => {
+      const reviewRow = latestReview.get(row.id) as { payload_json: string } | undefined;
+      const review = reviewRow ? reviewFromPayload(reviewRow.payload_json) : null;
+      const verdict = VerdictSchema.parse(JSON.parse(row.verdict_json));
+      return { call_id: row.call_id, status: verdict.status, call: CallSchema.parse(JSON.parse(row.redacted_call)), verdict, review, updated_at: row.updated_at };
+    });
+  }
+
+  getCall(callId: string): CallRecord | null {
+    const row = this.db.prepare('SELECT id, call_id, status, redacted_call, verdict_json, updated_at FROM jobs WHERE call_id = ? AND verdict_json IS NOT NULL').get(callId) as { id: string; call_id: string; status: JobStatus; redacted_call: string; verdict_json: string; updated_at: number } | undefined;
+    if (!row) return null;
+    const reviewRow = this.db.prepare('SELECT payload_json FROM review_log WHERE job_id = ? ORDER BY sequence DESC LIMIT 1').get(row.id) as { payload_json: string } | undefined;
+    const verdict = VerdictSchema.parse(JSON.parse(row.verdict_json));
+    return {
+      call_id: row.call_id, status: verdict.status,
+      call: CallSchema.parse(JSON.parse(row.redacted_call)),
+      verdict,
+      review: reviewRow ? reviewFromPayload(reviewRow.payload_json) : null,
+      updated_at: row.updated_at
+    };
+  }
+
+  getSummary(): { total: number; byStatus: Record<string, number>; byJobStatus: Record<string, number>; bySeverity: Record<string, number>; reviewDecisions: Record<string, number> } {
+    const byJobStatus = Object.fromEntries((this.db.prepare('SELECT status, count(*) AS count FROM jobs GROUP BY status').all() as unknown as Array<{ status: string; count: number }>).map(({ status, count }) => [status, count]));
+    const byStatus = Object.fromEntries((this.db.prepare("SELECT json_extract(verdict_json, '$.status') AS verdict_status, count(*) AS count FROM jobs WHERE verdict_json IS NOT NULL GROUP BY json_extract(verdict_json, '$.status')").all() as unknown as Array<{ verdict_status: string; count: number }>).map(({ verdict_status, count }) => [verdict_status, count]));
+    const bySeverity: Record<string, number> = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const { severity, count } of this.db.prepare("SELECT json_extract(finding.value, '$.severity') AS severity, count(*) AS count FROM jobs, json_each(jobs.verdict_json, '$.findings') AS finding WHERE jobs.verdict_json IS NOT NULL GROUP BY severity").all() as unknown as Array<{ severity: string; count: number }>) bySeverity[severity] = count;
+    const reviewDecisions = Object.fromEntries((this.db.prepare("SELECT json_extract(payload_json, '$.decision') AS decision, count(*) AS count FROM review_log GROUP BY decision").all() as unknown as Array<{ decision: string; count: number }>).map(({ decision, count }) => [decision, count]));
+    return { total: Object.values(byJobStatus).reduce((sum, count) => sum + count, 0), byStatus, byJobStatus, bySeverity, reviewDecisions };
+  }
+
+  submitReview(callId: string, decision: ReviewDecision, reason = ''): ReviewRecord {
+    const safeReason = redactText(reason.trim());
+    if (!['confirm', 'dismiss'].includes(decision) || (decision === 'dismiss' && !safeReason) || safeReason.length > 1000) throw new Error('Invalid review decision');
+    let review: ReviewRecord | undefined;
+    this.transaction(() => {
+      const row = this.db.prepare('SELECT id, status, verdict_json FROM jobs WHERE call_id = ?').get(callId) as { id: string; status: JobStatus; verdict_json: string | null } | undefined;
+      if (!row || !row.verdict_json || !['COMPLETED'].includes(row.status)) throw new Error('Review unavailable');
+      const verdict = VerdictSchema.parse(JSON.parse(row.verdict_json));
+      if (verdict.status === 'PASS' || verdict.status === 'DEAD_LETTER') throw new Error('Review unavailable');
+      review = { decision, reason: decision === 'dismiss' ? safeReason : '', timestamp: this.clock() };
+      this.appendReview(row.id, review);
+    });
+    return review!;
+  }
+
   getAuditCheckpoint(): AuditCheckpoint {
     const saved = this.db.prepare('SELECT record_count AS count, latest_hash AS hash FROM audit_checkpoint WHERE id = 1').get() as AuditCheckpoint | undefined;
+    return saved ?? { count: 0, hash: 'GENESIS' };
+  }
+
+  getReviewCheckpoint(): ReviewCheckpoint {
+    const saved = this.db.prepare('SELECT record_count AS count, latest_hash AS hash FROM review_checkpoint WHERE id = 1').get() as ReviewCheckpoint | undefined;
     return saved ?? { count: 0, hash: 'GENESIS' };
   }
 
@@ -181,7 +251,8 @@ export class CallPipeline {
       previousHash = row.record_hash;
     }
     const finished = this.db.prepare("SELECT id FROM jobs WHERE status IN ('COMPLETED','DEAD_LETTER')").all() as unknown as Array<{ id: string }>;
-    return rows.length === expected.count && previousHash === expected.hash && finished.length === audited.size && finished.every((job) => audited.has(job.id));
+    const machineAuditValid = rows.length === expected.count && previousHash === expected.hash && finished.length === audited.size && finished.every((job) => audited.has(job.id));
+    return machineAuditValid && this.verifyReviewAudit();
   }
 
   close(): void { this.db.close(); }
@@ -194,6 +265,32 @@ export class CallPipeline {
     const hash = sha256(`${previousHash}\n${payloadJson}`);
     this.db.prepare('INSERT INTO audit_log (job_id, payload_json, previous_hash, record_hash) VALUES (?, ?, ?, ?)').run(jobId, payloadJson, previousHash, hash);
     this.db.prepare('UPDATE audit_checkpoint SET record_count = record_count + 1, latest_hash = ? WHERE id = 1').run(hash);
+  }
+
+  private appendReview(jobId: string, review: ReviewRecord): void {
+    const previous = this.db.prepare('SELECT record_hash FROM review_log ORDER BY sequence DESC LIMIT 1').get() as { record_hash: string } | undefined;
+    const previousHash = previous?.record_hash ?? 'GENESIS';
+    const payloadJson = canonical({ job_id: jobId, ...review });
+    const hash = sha256(`${previousHash}\n${payloadJson}`);
+    this.db.prepare('INSERT INTO review_log (job_id, payload_json, previous_hash, record_hash) VALUES (?, ?, ?, ?)').run(jobId, payloadJson, previousHash, hash);
+    this.db.prepare('UPDATE review_checkpoint SET record_count = record_count + 1, latest_hash = ? WHERE id = 1').run(hash);
+  }
+
+  private verifyReviewAudit(): boolean {
+    const rows = this.db.prepare('SELECT sequence, job_id, payload_json, previous_hash, record_hash FROM review_log ORDER BY sequence').all() as unknown as Array<AuditRow & { job_id: string }>;
+    let previousHash = 'GENESIS';
+    for (const row of rows) {
+      if (row.previous_hash !== previousHash || sha256(`${previousHash}\n${row.payload_json}`) !== row.record_hash) return false;
+      try {
+        const payload = JSON.parse(row.payload_json) as { job_id?: string; decision?: string; reason?: string; timestamp?: number };
+        if (canonical(payload) !== row.payload_json || payload.job_id !== row.job_id || !['confirm', 'dismiss'].includes(payload.decision ?? '') || typeof payload.reason !== 'string' || typeof payload.timestamp !== 'number' || (payload.decision === 'dismiss' && !payload.reason)) return false;
+        const job = this.db.prepare("SELECT status FROM jobs WHERE id = ? AND status = 'COMPLETED'").get(row.job_id);
+        if (!job) return false;
+      } catch { return false; }
+      previousHash = row.record_hash;
+    }
+    const checkpoint = this.getReviewCheckpoint();
+    return rows.length === checkpoint.count && previousHash === checkpoint.hash;
   }
 
   private deadLetterExhausted(now: number): void {

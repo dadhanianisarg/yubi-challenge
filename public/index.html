@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VoiceGuard review desk</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="/">VoiceGuard</a>
+    <div class="topbar-status"><span id="service-state" class="state-dot" aria-hidden="true"></span><span id="service-label">Checking service</span><span class="no-auth">No authentication</span></div>
+  </header>
+  <main class="workspace">
+    <aside class="queue-panel" aria-label="Call review queue">
+      <div class="panel-heading"><div><p class="eyebrow">Compliance</p><h1>Review queue</h1></div><button id="refresh-button" class="text-button" type="button">Refresh</button></div>
+      <div class="filters">
+        <label>Status<select id="status-filter"><option value="">All flagged</option><option value="NEEDS_REVIEW">Needs review</option><option value="VIOLATION">Violation</option></select></label>
+        <label>Severity<select id="severity-filter"><option value="">All severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      </div>
+      <p id="queue-state" class="state-message" role="status">Loading calls…</p>
+      <ol id="queue-list" class="queue-list" aria-label="Flagged calls"></ol>
+      <div id="queue-error" class="error-box" role="alert" hidden></div>
+    </aside>
+
+    <section class="detail-panel" aria-label="Selected call">
+      <div id="detail-loading" class="detail-state">Select a call to review.</div>
+      <div id="detail-error" class="error-box" role="alert" hidden></div>
+      <article id="call-detail" hidden>
+        <div class="call-heading">
+          <div><p class="eyebrow">Call record</p><h2 id="call-id"></h2></div>
+          <span id="machine-status" class="status-label"></span>
+        </div>
+        <div class="call-meta"><span id="call-time"></span><span id="review-state"></span></div>
+        <div id="findings" class="findings" aria-label="Policy findings"></div>
+        <section class="conversation-section">
+          <h3>Conversation</h3>
+          <div id="conversation" class="conversation"></div>
+        </section>
+        <section class="decision-panel" aria-labelledby="decision-title">
+          <div><p class="eyebrow">Officer review</p><h3 id="decision-title">Record a decision</h3><p id="next-step" class="next-step"></p></div>
+          <label class="reason-label" for="dismiss-reason">Reason for dismissal</label>
+          <textarea id="dismiss-reason" rows="3" maxlength="1000" placeholder="Required when dismissing"></textarea>
+          <div class="decision-actions"><button id="confirm-button" class="primary-button" type="button" accesskey="c">Confirm finding <kbd>C</kbd></button><button id="dismiss-button" class="secondary-button" type="button" accesskey="d">Dismiss with reason <kbd>D</kbd></button></div>
+          <p id="decision-feedback" class="decision-feedback" role="status"></p>
+        </section>
+      </article>
+    </section>
+  </main>
+  <footer class="page-footer"><span>Keyboard: N next · C confirm · D dismiss</span><a href="/api/audit/verify" target="_blank" rel="noreferrer">Verify audit</a></footer>
+</body>
+</html>
