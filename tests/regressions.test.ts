@@ -53,7 +53,7 @@ describe('review regressions', () => {
 
   it.each([
     ['affirmative identity response', call(a('Are you the account holder?'), b('Yes, that is me.'), a('Your EMI is overdue.')), 'clear'],
-    ['request is not confirmation', call(a('Please confirm your identity.'), b('Could you explain why?'), a('Your EMI is overdue.')), 'violation'],
+    ['ambiguous request for an explanation needs review', call(a('Please confirm your identity.'), b('Could you explain why?'), a('Your EMI is overdue.')), 'unclear'],
     ['affirmative confirmation before debt', call(a('Are you the account holder?'), b('Yes, I am.'), a('The amount due is 4500.')), 'clear'],
     ['refusal never confirms identity', call(a('Are you the account holder?'), b('No, I will not confirm.'), a('The outstanding balance is 4500.')), 'violation']
   ] as const)('R4 %s', (_name, input, expected) => expect(outcome('R4', input)).toBe(expected));

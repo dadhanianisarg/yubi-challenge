@@ -59,17 +59,33 @@ export const ruleR3: Rule = { id: 'R3', evaluate(call) {
 } };
 
 export const ruleR4: Rule = { id: 'R4', evaluate(call) {
-  let pendingIdentityPrompt = false;
+  let identityRequested = false;
+  let ambiguousIdentityResponse = false;
   let confirmedAt = -1;
   for (let index = 0; index < call.turns.length; index += 1) {
     const turn = call.turns[index]!;
     const text = normalize(turn.text);
-    if (turn.speaker === 'agent' && contains(text, phrases.identity)) pendingIdentityPrompt = true;
+    if (turn.speaker === 'agent' && contains(text, phrases.identity)) identityRequested = true;
     if (turn.speaker === 'borrower') {
-      if (contains(text, phrases.identityRefusal)) pendingIdentityPrompt = false;
-      else if (contains(text, phrases.identityAffirmation) || (pendingIdentityPrompt && /^(yes|haan|correct|right)$/.test(text))) { confirmedAt = index; pendingIdentityPrompt = false; }
+      const saysSomeoneElse = /\b(?:i am|i m)\s+(?:(?:a|the)\s+)?(?:different|another)\s+person\b|\b(?:i am|i m)\s+(?:someone|somebody) else\b|\b(?:i am|i m)\s+not\s+(?:the\s+)?(?:account holder|borrower|named person)\b|\bwrong person\b/.test(text);
+      const declinesToAnswer = /\b(?:i|we)\s+(?:will not|cannot|do not want to|refuse to|am not willing to)\s+(?:confirm|verify|say|tell|share|provide|identify|answer)\b/.test(text);
+      const explicitNo = identityRequested && /^(no|nahi|nah)$/.test(text);
+      if (contains(text, phrases.identityRefusal) || saysSomeoneElse || declinesToAnswer || explicitNo) {
+        identityRequested = false;
+        ambiguousIdentityResponse = false;
+      } else if (contains(text, phrases.identityAffirmation) || (identityRequested && /^(yes|haan|correct|right)$/.test(text))) {
+        confirmedAt = index;
+        identityRequested = false;
+        ambiguousIdentityResponse = false;
+      } else if (identityRequested) {
+        ambiguousIdentityResponse = true;
+      }
     }
-    if (turn.speaker === 'agent' && contains(text, phrases.debt) && (confirmedAt < 0 || index < confirmedAt)) return result(call, 'R4', 'violation', 'Debt details were discussed before the borrower affirmed their identity.', index, turn.text);
+    if (turn.speaker === 'agent' && contains(text, phrases.debt) && (confirmedAt < 0 || index < confirmedAt)) {
+      return ambiguousIdentityResponse
+        ? result(call, 'R4', 'unclear', 'The borrower gave an ambiguous identity response before debt details were discussed; manual review is required.', index, turn.text)
+        : result(call, 'R4', 'violation', 'Debt details were discussed before the borrower affirmed their identity.', index, turn.text);
+    }
   }
   return { outcome: 'clear' };
 } };
