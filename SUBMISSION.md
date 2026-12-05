@@ -3,7 +3,7 @@
 Candidate Name: Nisarg Malaykumar Dadhania
 Institution & Roll Identifier: VIT Vellore | 23BCE2364
 GitHub Repository Link: https://github.com/dadhanianisarg/yubi-challenge
-Target Commit Hash: 93758c7
+Target Commit Hash: f6e3247
 
 ## 1. Problem Definition
 Audit 100,000 daily voice-agent calls for safety breaches with evidence, without leaking personal data or failing open. Assumed use case: loan collection. Input is transcripts; speech-to-text is out of scope.
