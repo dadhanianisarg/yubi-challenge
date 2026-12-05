@@ -53,12 +53,12 @@ Environment: Docker, Node 26.14.0, Intel i5-12450H (12 logical cores), file data
 
 |Metric|Result|
 |---|---|
-|Throughput|263 calls/s (10.5× the 25/s target)|
+|Throughput|263 calls/s (10.5× my 25/s target)|
 |Ingest p50/p95/p99|0.76/1.87/3.66 ms|
 |Processing p50/p95/p99|2.34/4.75/7.75 ms|
 |Database, memory (RSS)|17.7 MB, 198 MB|
 
-No LLM or network time. The table above processes each call after ingest.
+No LLM or network time. Above, each call is processed immediately after ingest.
 
 Backlog test (5,000 queued calls, same machine):
 
@@ -75,9 +75,9 @@ All runs completed each job once, with verified audits and matching verdicts. Ex
 |---|---|---|---|
 | Development (64) | 53 | 9 | 2 |
 | Held-out (64) | 42 | 11 | 11 |
-| Extra set (14) | 6 | 1 | 7 |
+| Claude-written (14) | 6 | 1 | 7 |
 
-Held-out recall (review counts as flagged): R3 50%, R6 37.5%, R7 25%. No clean synthetic call was marked VIOLATION. The held-out set is synthetic and inspected, so not independent. Claude wrote the extra calls after seeing the rules; after an R4 change, clean calls marked VIOLATION fell from 2/6 to 0, but 3/6 went to review.
+Held-out, counting review as flagged: precision 100% for all rules; recall R1/R2/R5 100%, R3 50%, R4 81.8%, R6 37.5%, R7 25%, R8 87.5%. No clean synthetic call was marked VIOLATION. The held-out set is synthetic and inspected, so not independent. Claude wrote the extra calls after seeing the rules; after an R4 change, clean calls marked VIOLATION fell from 2/6 to 0, but 3/6 went to review.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 - 100,000 calls/day averages 1.16/s, so rules have headroom.
